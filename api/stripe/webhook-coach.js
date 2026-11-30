@@ -216,11 +216,17 @@ async function onCheckout(ctx, session) {
     return;
   }
   if (!email) { await evento(ctx, 'sin_email', { session: session.id }); return; }
+  await darAlta(ctx, { email, nombre, m, subRef: session.subscription, ref: session.id, monto: (session.amount_total || 0) / 100 });
+}
 
+// Alta / re-alta de una compra que incluye la app. La llaman el checkout de
+// Stripe Y el primer invoice.paid (plataformas tipo FastPayDirect/HighLevel
+// crean la suscripción por API, sin checkout.session.completed).
+async function darAlta(ctx, { email, nombre, m, subRef, ref, monto }) {
   const previo = await invitadoDe(ctx, email);
   if (previo && previo.tenant_slug !== ctx.slug) {
     // El email ya pertenece a otro coach: no lo movemos solos.
-    await evento(ctx, 'conflicto_tenant', { email, tenant_actual: previo.tenant_slug, session: session.id });
+    await evento(ctx, 'conflicto_tenant', { email, tenant_actual: previo.tenant_slug, ref });
     console.warn(`[stripe-coach:${ctx.slug}] ${email} ya es de ${previo.tenant_slug} — no se toca`);
     return;
   }
@@ -228,7 +234,7 @@ async function onCheckout(ctx, session) {
   // Hasta cuándo: sub → fin del período; pago único → dias del producto (default 30).
   const ahora = Math.floor(Date.now() / 1000);
   let end = null;
-  if (session.subscription) end = await subPeriodEnd(ctx.stripe, session.subscription);
+  if (subRef) end = await subPeriodEnd(ctx.stripe, subRef);
   if (!end) {
     const dias = Number(m.cfg.dias) > 0 ? Number(m.cfg.dias) : 30;
     end = addDaysUnix(ahora, dias);
@@ -249,7 +255,7 @@ async function onCheckout(ctx, session) {
     });
   }
   await setAcceso(ctx, email, hasta, { suscripcion_cancelada_at: null });
-  await evento(ctx, 'alta', { email, producto: m.cfg.nombre || m.priceId, price: m.priceId, product: m.productId, monto: (session.amount_total || 0) / 100, hasta, nueva: !previo });
+  await evento(ctx, 'alta', { email, producto: m.cfg.nombre || m.priceId, price: m.priceId, product: m.productId, monto, ref, hasta, nueva: !previo });
 
   if (!previo) {
     try {
@@ -266,8 +272,14 @@ async function onCheckout(ctx, session) {
 async function onInvoicePaid(ctx, invoice) {
   const subRef = invoice.subscription || invoice.parent?.subscription_details?.subscription || null;
   if (!subRef) return; // los pagos únicos los resuelve el checkout
-  const email = (invoice.customer_email || '').toLowerCase();
-  if (!email) return;
+  let email = (invoice.customer_email || '').toLowerCase();
+  if (!email && invoice.customer) {
+    try {
+      const c = typeof invoice.customer === 'string' ? await ctx.stripe.customers.retrieve(invoice.customer) : invoice.customer;
+      email = (c && !c.deleted && c.email ? String(c.email) : '').toLowerCase();
+    } catch (e) { /* sin email */ }
+  }
+  if (!email) { await evento(ctx, 'sin_email', { invoice: invoice.id }); return; }
   // La línea trae el price viejo (l.price) o, en la API nueva, l.pricing.price_details.
   const prices = (invoice.lines?.data || []).map(l => {
     if (l?.price) return l.price;
@@ -278,7 +290,18 @@ async function onInvoicePaid(ctx, invoice) {
   if (!m) m = matchApp(ctx.tenant, await subPrices(ctx.stripe, subRef));
   if (!m) return; // sub de otro producto del coach
   const previo = await invitadoDe(ctx, email);
-  if (!previo || previo.tenant_slug !== ctx.slug) return; // el alta la hace el checkout; otro tenant no se toca
+  if (!previo) {
+    // Primera vez que lo vemos: alta desde el cobro (links de pago que no pasan
+    // por el checkout de Stripe). Si además llega un checkout, el segundo ve la
+    // fila ya creada y solo refresca — la PK por email impide duplicados.
+    const nombre = invoice.customer_name || null;
+    await darAlta(ctx, { email, nombre, m, subRef, ref: invoice.id, monto: (invoice.amount_paid || 0) / 100 });
+    return;
+  }
+  if (previo.tenant_slug !== ctx.slug) {
+    await evento(ctx, 'conflicto_tenant', { email, tenant_actual: previo.tenant_slug, ref: invoice.id });
+    return;
+  }
 
   const end = await subPeriodEnd(ctx.stripe, subRef) || invoice.lines?.data?.[0]?.period?.end || null;
   if (!end) { console.warn('[stripe-coach] invoice sin período:', invoice.id); return; }
