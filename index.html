@@ -37,7 +37,7 @@
      differ, a "nueva versión disponible" banner appears. Bump on every deploy.
      AUTO: el hook .githooks/pre-commit bumpea esto solo en cada commit que toque
      index.html (si no lo hiciste a mano). Ver scripts/bump-version.mjs. -->
-<meta name="app-version" content="20261201-1318-control-tu-coach">
+<meta name="app-version" content="20261201-1324-fotos-control-cierre">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,700;1,9..40,300&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
@@ -25112,7 +25112,9 @@ async function gateControlMensual(user) {
   const hito = new Date(alta + k * cada * DIA);
   const hitoDia = hito.toISOString().slice(0, 10);
   const [fotosRes, pesoRes] = await Promise.all([
-    sbClient.from('fotos_progreso').select('vista').eq('usuario_id', user.id).eq('tipo', 'control').gte('created_at', hito.toISOString()),
+    // Las fotos de un cierre semanal ('semana') hechas desde el hito también valen:
+    // la alumna no sube las mismas fotos dos veces.
+    sbClient.from('fotos_progreso').select('vista').eq('usuario_id', user.id).in('tipo', ['control', 'semana']).gte('created_at', hito.toISOString()),
     sbClient.from('progreso_peso').select('fecha').eq('usuario_id', user.id).gte('fecha', hitoDia).limit(1),
   ]);
   // Si alguna consulta falla, NO bloqueamos (mejor dejar pasar que trabar a una clienta paga).
@@ -29993,6 +29995,10 @@ function openCierreSemana(weekNum) {
     if (input) input.value = '';
     document.getElementById(`cierre-foto-upload-${v}-slot`)?.classList.remove('has-photo');
   });
+  // Fotos del CONTROL de 30 días (coaches con control_mensual) de esta semana:
+  // sirven también para este cierre → la alumna no las sube dos veces.
+  _cierreFotosControl = null;
+  _cierreCargarFotosControl(range, weekNum);
   // If there's an analysis still running (user closed the modal mid-flight
   // and reopened), reflect that in the button instead of leaving it idle —
   // otherwise a tap silently no-ops because cierreInflight is still true.
@@ -30110,6 +30116,49 @@ function previewCierreFotoVista(event, vista) {
 // comparison the user expects; without one of them the analysis would mix
 // frente + espalda or have a missing baseline. Mirrors the onboarding
 // inicio-photos gate pattern.
+// ── Fotos del control de 30 días reusadas en el cierre ──────────────────────
+// { uid, week, frente: url guardada | null, espalda: url guardada | null }
+let _cierreFotosControl = null;
+// ¿La vista tiene foto para el cierre? Un archivo elegido ahora gana; si no, la
+// del control de esa semana.
+function _cierreFotoControlDe(vista) {
+  const c = _cierreFotosControl;
+  if (!c || !currentUser || c.uid !== currentUser.id || c.week !== cierreActualWeekNum) return null;
+  return c[vista] || null;
+}
+async function _cierreCargarFotosControl(range, weekNum) {
+  try {
+    if (!sbClient || !currentUser || !range || !range.start) return;
+    const uid = currentUser.id;
+    // Ventana: la semana del cierre + 7 días (cierres hechos con atraso).
+    const hasta = _addDaysStr(range.end || range.start, 7);
+    const { data, error } = await sbClient.from('fotos_progreso')
+      .select('vista,url_foto,created_at').eq('usuario_id', uid).eq('tipo', 'control')
+      .gte('fecha', range.start).lte('fecha', hasta)
+      .order('created_at', { ascending: false });
+    if (error || !data || !data.length) return;
+    const pick = v => data.find(r => r.vista === v && r.url_foto) || null;
+    const f = pick('frente'), e = pick('espalda');
+    if (!f && !e) return;
+    // Sigue abierto el MISMO cierre (la usuaria pudo cerrar/abrir otro mientras tanto).
+    if (!currentUser || currentUser.id !== uid || cierreActualWeekNum !== weekNum) return;
+    _cierreFotosControl = { uid, week: weekNum, frente: f ? f.url_foto : null, espalda: e ? e.url_foto : null };
+    const firmadas = await signPhotoRows([f, e].filter(Boolean).map(r => ({ vista: r.vista, url_foto: r.url_foto })), ['url_foto']);
+    if (cierreActualWeekNum !== weekNum) return;
+    for (const r of firmadas) {
+      const input = document.getElementById(`cierre-foto-${r.vista}-input`);
+      if (input && input.files && input.files[0]) continue; // ya eligió otra
+      const preview = document.getElementById(`cierre-foto-${r.vista}-preview`);
+      if (preview) { preview.src = r.url_foto; preview.style.display = 'block'; }
+      const ph = document.getElementById(`cierre-foto-placeholder-${r.vista}`);
+      if (ph) ph.style.display = 'none';
+      document.getElementById(`cierre-foto-upload-${r.vista}-slot`)?.classList.add('has-photo');
+    }
+    refreshCierreFotosReadiness();
+    try { trackEvent('cierre_fotos_de_control', { semana: weekNum, frente: !!f, espalda: !!e }); } catch (e2) {}
+  } catch (err) { console.warn('[cierre] fotos del control:', err); }
+}
+
 function refreshCierreFotosReadiness() {
   const isEs = lang === 'es';
   const inputs = {
@@ -30117,8 +30166,12 @@ function refreshCierreFotosReadiness() {
     espalda: document.getElementById('cierre-foto-espalda-input'),
   };
   const missing = Object.entries(inputs)
-    .filter(([_, el]) => !el || !el.files || !el.files[0])
+    .filter(([vista, el]) => (!el || !el.files || !el.files[0]) && !_cierreFotoControlDe(vista))
     .map(([vista]) => vista);
+  const usaControl = ['frente', 'espalda'].some(v => {
+    const el = inputs[v];
+    return !(el && el.files && el.files[0]) && !!_cierreFotoControlDe(v);
+  });
   const btn = document.getElementById('btn-generar-analisis');
   const status = document.getElementById('cierre-foto-status');
   if (missing.length === 0) {
@@ -30128,9 +30181,11 @@ function refreshCierreFotosReadiness() {
     // tap the button again (the inflight guard at the top of the handler
     // returns early, but the visual state would be inconsistent).
     if (btn && !cierreInflight) btn.disabled = false;
-    if (status) status.textContent = isEs
-      ? '✓ 2 fotos cargadas — listo para analizar'
-      : '✓ 2 photos ready — ready to analyze';
+    if (status) status.textContent = usaControl
+      ? (isEs ? '✓ Usamos las fotos de tu control — tocalas si querés cambiarlas'
+              : '✓ Using your check-in photos — tap to change them')
+      : (isEs ? '✓ 2 fotos cargadas — listo para analizar'
+              : '✓ 2 photos ready — ready to analyze');
   } else {
     if (btn && !cierreInflight) btn.disabled = true;
     const labels = isEs
@@ -30294,7 +30349,10 @@ async function ejecutarCierreSemana() {
   // hitting the button, etc.).
   const frenteFile  = document.getElementById('cierre-foto-frente-input')?.files[0];
   const espaldaFile = document.getElementById('cierre-foto-espalda-input')?.files[0];
-  if (!frenteFile || !espaldaFile) {
+  // Sin archivo nuevo → la foto del control de esta semana (si la hay).
+  const frenteCtrl  = frenteFile  ? null : _cierreFotoControlDe('frente');
+  const espaldaCtrl = espaldaFile ? null : _cierreFotoControlDe('espalda');
+  if ((!frenteFile && !frenteCtrl) || (!espaldaFile && !espaldaCtrl)) {
     const status = document.getElementById('cierre-foto-status');
     if (status) status.textContent = lang === 'es'
       ? '📸 Cargá ambas fotos antes de generar el análisis'
@@ -30348,8 +30406,8 @@ async function ejecutarCierreSemana() {
       const [frenteRes, espaldaRes] = _prev
         ? [{ status: 'fulfilled', value: _prev.frente }, { status: 'fulfilled', value: _prev.espalda }]
         : await Promise.allSettled([
-            uploadFoto(frenteFile,  'semana', 'frente'),
-            uploadFoto(espaldaFile, 'semana', 'espalda'),
+            frenteFile  ? uploadFoto(frenteFile,  'semana', 'frente')  : Promise.resolve(frenteCtrl),
+            espaldaFile ? uploadFoto(espaldaFile, 'semana', 'espalda') : Promise.resolve(espaldaCtrl),
           ]);
       if (frenteRes.status === 'fulfilled')  semanaFrenteUrl  = frenteRes.value;
       if (espaldaRes.status === 'fulfilled') semanaEspaldaUrl = espaldaRes.value;
