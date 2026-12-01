@@ -37,7 +37,7 @@
      differ, a "nueva versión disponible" banner appears. Bump on every deploy.
      AUTO: el hook .githooks/pre-commit bumpea esto solo en cada commit que toque
      index.html (si no lo hiciste a mano). Ver scripts/bump-version.mjs. -->
-<meta name="app-version" content="20261201-1901-manifest-arete">
+<meta name="app-version" content="20261201-1908-arete-url-fija">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,700;1,9..40,300&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
@@ -15848,6 +15848,8 @@ body .cai-ent-ex, body.theme-king .cai-ent-ex {
         // Manifest propio: la app agregada a inicio abre en /?tenant=arete (con el
         // /manifest.json default abría en '/' → login clásico de CoachAI).
         manifestUrl:    '/manifest-arete.json',
+        // Sin subdominio propio: la dirección CONSERVA ?tenant=arete (ver __tenantPinsUrl).
+        pinUrl: true,
         appleTouchIcon: '/tenants/arete/icon-arete-180.png',
         themeColor: '#030303',
         vars: {
@@ -15870,6 +15872,27 @@ body .cai-ent-ex, body.theme-king .cai-ent-ex {
           '--bd-logo': "url('/tenants/arete/logo-arete.png')"
         }
       }
+    };
+    // Coaches de marca SIN subdominio (pinUrl): la dirección tiene que llevar
+    // ?tenant=<slug> mientras la página es de ese coach. iPhone, al "Agregar a
+    // inicio", guarda la dirección que ve (y/o el start_url del manifest): si la
+    // limpiábamos a '/', la app instalada abría con el login clásico de CoachAI.
+    // Devuelve true si el slug fija la URL (para que nadie la limpie después).
+    window.__tenantPinsUrl = function(slugArg) {
+      var t = THEMES[slugArg];
+      if (!t || !t.pinUrl) return false;
+      try {
+        if (t.manifestUrl) {
+          var ml = document.querySelector('link[rel="manifest"]');
+          if (ml && ml.getAttribute('href') !== t.manifestUrl) ml.setAttribute('href', t.manifestUrl);
+        }
+        var u = new URL(window.location.href);
+        if (u.searchParams.get('tenant') !== slugArg) {
+          u.searchParams.set('tenant', slugArg);
+          window.history.replaceState(window.history.state, '', u.toString());
+        }
+      } catch (e) {}
+      return true;
     };
     // Expose the apply function globally so the email-input handler can
     // call it after a successful tenant lookup. We need this because iOS
@@ -15917,6 +15940,7 @@ body .cai-ent-ex, body.theme-king .cai-ent-ex {
           if (/(^|\/)logo\.png(\?.*)?$/.test(src)) img.src = theme.logo;
         });
       }
+      window.__tenantPinsUrl(slugArg);
       // Persist so the next reload skips the lookup.
       try { localStorage.setItem(LS_PREVIEW_TENANT, slugArg); } catch(e){}
       return true;
@@ -15945,6 +15969,7 @@ body .cai-ent-ex, body.theme-king .cai-ent-ex {
       var mLink = document.querySelector('link[rel="manifest"]');
       if (mLink) mLink.setAttribute('href', theme.manifestUrl);
     }
+    window.__tenantPinsUrl(slug);
     if (theme.appleTouchIcon) {
       var aLink = document.querySelector('link[rel="apple-touch-icon"]');
       if (aLink) aLink.setAttribute('href', theme.appleTouchIcon);
@@ -22250,9 +22275,11 @@ async function resolvePreviewTenant() {
     if (slug) {
       // Persist for subsequent reloads, strip from URL for cleanliness
       localStorage.setItem(LS_PREVIEW_TENANT, slug);
-      const url = new URL(window.location.href);
-      url.searchParams.delete('tenant');
-      window.history.replaceState({}, '', url.toString());
+      if (!(window.__tenantPinsUrl && window.__tenantPinsUrl(slug))) {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('tenant');
+        window.history.replaceState({}, '', url.toString());
+      }
     } else {
       slug = localStorage.getItem(LS_PREVIEW_TENANT);
     }
@@ -22356,6 +22383,8 @@ function applyBrandDarkVars(colors) {
 function applyTenantBranding(tenant) {
   if (!tenant) return;                  // No tenant resolved — keep hardcoded defaults
   const b = tenant.branding_config || {};
+  // Coach de marca sin subdominio → la URL lleva ?tenant=<slug> (app agregada a inicio).
+  try { if (tenant.slug && window.__tenantPinsUrl) window.__tenantPinsUrl(tenant.slug); } catch (e) {}
   // Drop the previous tenant's body class ONLY if the incoming tenant uses
   // a different class. Removing + re-adding the same class causes a visible
   // flash to the default theme between the two operations during double-
