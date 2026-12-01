@@ -37,7 +37,7 @@
      differ, a "nueva versión disponible" banner appears. Bump on every deploy.
      AUTO: el hook .githooks/pre-commit bumpea esto solo en cada commit que toque
      index.html (si no lo hiciste a mano). Ver scripts/bump-version.mjs. -->
-<meta name="app-version" content="20261201-1324-fotos-control-cierre">
+<meta name="app-version" content="20261201-1901-manifest-arete">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,700;1,9..40,300&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
@@ -15845,6 +15845,9 @@ body .cai-ent-ex, body.theme-king .cai-ent-ex {
         // fondo transparente, recortados del original de Lucas.
         logo:     '/tenants/arete/logo-arete.png',
         logoIcon: '/tenants/arete/icon-arete.png',
+        // Manifest propio: la app agregada a inicio abre en /?tenant=arete (con el
+        // /manifest.json default abría en '/' → login clásico de CoachAI).
+        manifestUrl:    '/manifest-arete.json',
         appleTouchIcon: '/tenants/arete/icon-arete-180.png',
         themeColor: '#030303',
         vars: {
