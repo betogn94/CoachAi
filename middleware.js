@@ -32,7 +32,50 @@ function ogHtml({ title, desc, image, url }) {
 </head><body></body></html>`;
 }
 
-export default function middleware(request) {
+// Coaches de marca SIN subdominio: iPhone, al "Agregar a inicio", toma el
+// nombre, el ícono y la dirección de inicio del <link rel="manifest"> que vino
+// en el HTML (NO del que la app cambia después por JS) → la app instalada abría
+// con el login clásico. Para esos coaches servimos el index.html con su manifest
+// ya escrito en el <head>. Se activa con ?tenant=<slug> o con la cookie
+// cai_tenant que la app deja cuando la alumna es de ese coach.
+const MARCAS_SIN_SUBDOMINIO = {
+  arete: {
+    manifest: '/manifest-arete.json',
+    titulo: 'Team Areté',
+    icono: '/tenants/arete/icon-arete-180.png',
+  },
+};
+
+function slugDeMarca(request) {
+  const url = new URL(request.url);
+  const q = url.searchParams.get('tenant');
+  if (q) return MARCAS_SIN_SUBDOMINIO[q] ? q : null;   // un ?tenant explícito manda
+  const m = (request.headers.get('cookie') || '').match(/(?:^|;\s*)cai_tenant=([a-z0-9-]+)/i);
+  return m && MARCAS_SIN_SUBDOMINIO[m[1]] ? m[1] : null;
+}
+
+async function htmlDeMarca(request, slug) {
+  const t = MARCAS_SIN_SUBDOMINIO[slug];
+  const resp = await fetch(new URL('/index.html', request.url), { cache: 'no-store' });
+  if (!resp.ok) return null;
+  let html = await resp.text();
+  const antes = html;
+  html = html
+    .replace('<link rel="manifest" href="/manifest.json">', '<link rel="manifest" href="' + t.manifest + '">')
+    .replace('<meta name="apple-mobile-web-app-title" content="CoachAI Pro">', '<meta name="apple-mobile-web-app-title" content="' + t.titulo + '">')
+    .replace('<link rel="apple-touch-icon" href="/apple-touch-icon.png">', '<link rel="apple-touch-icon" href="' + t.icono + '">');
+  if (html === antes) return null;   // el HTML cambió de forma → no tocamos nada
+  return new Response(html, {
+    status: 200,
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store',
+      'x-cai-marca': slug,
+    },
+  });
+}
+
+export default async function middleware(request) {
   try {
     const ua = request.headers.get('user-agent') || '';
     const host = (request.headers.get('host') || '').toLowerCase();
@@ -49,6 +92,13 @@ export default function middleware(request) {
         return new Response(null, {
           headers: { 'x-middleware-rewrite': new URL('/landing/index.html', request.url).toString() },
         });
+      }
+      // coachaipro.ai + coach de marca sin subdominio → HTML con su manifest.
+      if (!/^(king|salma)./.test(host)) {
+        const slug = slugDeMarca(request);
+        if (slug) {
+          try { const r = await htmlDeMarca(request, slug); if (r) return r; } catch (e) {}
+        }
       }
       return;   // resto de hosts → passthrough (la app de siempre)
     }
