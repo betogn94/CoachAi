@@ -37,7 +37,7 @@
      differ, a "nueva versión disponible" banner appears. Bump on every deploy.
      AUTO: el hook .githooks/pre-commit bumpea esto solo en cada commit que toque
      index.html (si no lo hiciste a mano). Ver scripts/bump-version.mjs. -->
-<meta name="app-version" content="20261127-1434-deploy">
+<meta name="app-version" content="20261201-1307-miniaturas-demo-ejercicios">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,700;1,9..40,300&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
@@ -7336,6 +7336,52 @@ body.theme-king .entreno-done-stat { background: rgba(255,79,123,0.06) !importan
 .cai-entprev-chev { color: var(--muted2); font-size: 11px; flex-shrink: 0; transition: transform 0.2s ease; }
 .cai-entprev-ex.open .cai-entprev-chev { transform: rotate(180deg); }
 .cai-ent-warmup .cai-entprev-num { background: transparent; font-size: 14px; }
+/* Miniatura del video del coach (solo tenants con catálogo propio de YouTube) */
+.cai-ej-thumb {
+  position: relative; display: block; flex-shrink: 0; overflow: hidden;
+  aspect-ratio: 16 / 9; border-radius: 8px;
+  background: #111; border: 1px solid rgba(255,255,255,0.16);
+}
+.cai-ej-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cai-ej-thumb.sin-img img { display: none; }
+.cai-ej-thumb-play {
+  position: absolute; inset: 0; margin: auto;
+  width: 26px; height: 26px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(0,0,0,0.55); color: #fff;
+  box-shadow: 0 0 0 1.5px rgba(255,255,255,0.9);
+}
+.cai-ej-thumb-play svg { width: 13px; height: 13px; margin-left: 2px; }
+.cai-ej-thumb-badge {
+  position: absolute; top: 3px; left: 3px;
+  min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
+  background: rgba(0,0,0,0.72); color: #fff;
+  font-family: 'DM Sans', sans-serif; font-size: 9px; font-weight: 800; line-height: 16px; text-align: center;
+}
+.cai-entprev-thumb { display: inline-flex; flex-shrink: 0; width: 56px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.cai-entprev-thumb .cai-ej-thumb { width: 56px; border-radius: 7px; }
+.cai-entprev-thumb .cai-ej-thumb-play { width: 20px; height: 20px; }
+.cai-entprev-thumb .cai-ej-thumb-play svg { width: 10px; height: 10px; }
+/* Con miniatura queda menos ancho → el nombre puede ocupar 2 líneas en vez de cortarse. */
+.cai-entprev-thumb ~ .cai-entprev-name {
+  white-space: normal; line-height: 1.25;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
+.cai-entprev-thumb ~ .cai-entprev-detail { white-space: normal; max-width: 84px; text-align: center; line-height: 1.25; }
+.cai-entprev-row:has(.cai-entprev-thumb) { gap: 8px; padding-left: 9px; padding-right: 9px; }
+.cai-ent-ex-demo {
+  display: flex; align-items: center; gap: 12px;
+  width: 100%; margin-top: 10px; padding: 8px;
+  border-radius: 12px; text-align: left; cursor: pointer;
+  background: var(--surface2, rgba(255,255,255,0.04));
+  border: 1px solid rgba(255,255,255,0.10);
+  font-family: 'DM Sans', sans-serif; color: var(--text);
+  -webkit-tap-highlight-color: transparent;
+}
+.cai-ent-ex-demo:active { transform: scale(0.99); }
+.cai-ent-ex-demo .cai-ej-thumb { width: 112px; }
+.cai-ent-ex-demo-txt { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: 13px; font-weight: 700; color: var(--text); }
+.cai-ent-ex-demo-txt small { font-size: 11px; font-weight: 500; color: var(--accent-bright); }
 .cai-ent-warmup + .cai-ent-ex { margin-top: 10px; }
 .cai-entprev-body {
   border: 1px solid rgba(124,106,255,0.18); border-top: 0;
@@ -28538,6 +28584,33 @@ function showCalentamientoModal() {
   try { trackEvent && trackEvent('calentamiento_open', { yt: c.yt }); } catch (e) {}
   modal.classList.add('open');
 }
+// ===== Miniatura del video del coach (catálogo propio con YouTube, hoy Lucas/arete) =====
+// En el tema oscuro el botoncito "Cómo se hace" pasaba desapercibido → mostramos la
+// foto del propio video (i.ytimg.com, sin cookies ni iframe hasta que la tocan).
+// Sin catálogo del coach → null/'' y todo queda exactamente como antes.
+function _ejYtIdDe(nombre) {
+  const cat = _tenantEjCatalog();
+  if (!cat) return null;
+  const m = _findEjercicioMatch(nombre, cat);
+  return m && /^[\w-]{11}$/.test(m.youtube_id) ? m.youtube_id : null;
+}
+function _ejThumbInner(ytId, badge) {
+  if (!ytId || !/^[\w-]{11}$/.test(ytId)) return '';
+  return `<span class="cai-ej-thumb"><img src="https://i.ytimg.com/vi/${ytId}/mqdefault.jpg" alt="" loading="lazy" decoding="async" onerror="this.parentNode.classList.add('sin-img')">`
+    + `<span class="cai-ej-thumb-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg></span>`
+    + (badge ? `<span class="cai-ej-thumb-badge" aria-hidden="true">${badge}</span>` : '')
+    + `</span>`;
+}
+// Nombre listo para meter en onclick="fn('...')" (comilla simple JS + atributo HTML).
+function _ejJsArg(s) { return String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
+// Tarjeta "Cómo se hace" con miniatura (dentro del ejercicio / calentamiento).
+function _ejDemoBtnHtml(ytId, onclickJs, titulo, sub) {
+  return `<button class="cai-ent-ex-demo" onclick="event.stopPropagation();${onclickJs}" type="button">${_ejThumbInner(ytId)}<span class="cai-ent-ex-demo-txt">${titulo}<small>${sub}</small></span></button>`;
+}
+// Miniatura chica para la fila de la vista previa (abre el video directo, no el acordeón).
+function _ejPrevThumbHtml(ytId, onclickJs, badge) {
+  return `<span class="cai-entprev-thumb" role="button" tabindex="0" aria-label="${lang === 'es' ? 'Ver video' : 'Watch video'}" onclick="event.stopPropagation();${onclickJs}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();${onclickJs}}">${_ejThumbInner(ytId, badge)}</span>`;
+}
 function _entCalentamientoHtml(variant) {
   const c = _tenantCalentamiento();
   if (!c) return '';
@@ -28547,7 +28620,7 @@ function _entCalentamientoHtml(variant) {
     return `<div class="cai-entprev-ex cai-ent-warmup">
       <div class="cai-entprev-row" onclick="showCalentamientoModal()" role="button" tabindex="0"
            onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showCalentamientoModal();}">
-        <span class="cai-entprev-num" aria-hidden="true">🔥</span>
+        ${_ejPrevThumbHtml(c.yt, 'showCalentamientoModal()', '🔥')}
         <span class="cai-entprev-name">${esc(c.nombre)}</span>
         <span class="cai-entprev-detail">${esc(c.detalle || (isEs ? 'Ver video' : 'Watch video'))}</span>
         <span class="cai-entprev-chev" aria-hidden="true">▸</span>
@@ -28560,7 +28633,7 @@ function _entCalentamientoHtml(variant) {
       ${c.detalle ? `<div class="cai-ent-ex-detail">${esc(c.detalle)}</div>` : ''}
     </div>
     <div class="cai-ent-ex-cue">${isEs ? 'Calentamiento: hacelo antes del primer ejercicio.' : 'Warm-up: do it before your first exercise.'}</div>
-    <button class="cai-ent-ex-info-btn" onclick="event.stopPropagation();showCalentamientoModal()" type="button"><svg class="cai-ent-ex-info-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M10 8.5l5.5 3.5-5.5 3.5z" fill="currentColor" stroke="none"/></svg>${isEs ? 'Ver calentamiento' : 'Watch warm-up'}</button>
+    ${_ejDemoBtnHtml(c.yt, 'showCalentamientoModal()', isEs ? 'Ver calentamiento' : 'Watch warm-up', isEs ? 'Video de tu coach' : 'Your coach\'s video')}
   </div>`;
 }
 function _ejYoutubeReset(wrap) {
@@ -37616,13 +37689,14 @@ function _entExCardHtml(displayIdx, j, ex, state, mapping) {
     if (_sep !== -1) { exCue = exSerie.slice(_sep + 3).trim(); exSerie = exSerie.slice(0, _sep).trim(); }
   }
   const exNameSafe = String(ex.name).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+  const exYt = _ejYtIdDe(ex.name);
   return `<div class="cai-ent-ex">
     <div class="cai-ent-ex-top">
       <div class="cai-ent-ex-name">${esc(ex.name)}</div>
       ${exSerie ? `<div class="cai-ent-ex-detail">${esc(exSerie)}</div>` : ''}
     </div>
     ${exCue ? `<div class="cai-ent-ex-cue">${esc(exCue)}</div>` : ''}
-    <button class="cai-ent-ex-info-btn" onclick="event.stopPropagation();showEjercicioModal('${exNameSafe}')" type="button"><svg class="cai-ent-ex-info-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M10 8.5l5.5 3.5-5.5 3.5z" fill="currentColor" stroke="none"/></svg>${lang === 'es' ? 'Cómo se hace' : 'How to do it'}</button>
+    ${exYt ? _ejDemoBtnHtml(exYt, `showEjercicioModal('${_ejJsArg(ex.name)}')`, lang === 'es' ? 'Cómo se hace' : 'How to do it', lang === 'es' ? 'Ver video de tu coach' : 'Watch your coach\'s video') : `<button class="cai-ent-ex-info-btn" onclick="event.stopPropagation();showEjercicioModal('${exNameSafe}')" type="button"><svg class="cai-ent-ex-info-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M10 8.5l5.5 3.5-5.5 3.5z" fill="currentColor" stroke="none"/></svg>${lang === 'es' ? 'Cómo se hace' : 'How to do it'}</button>`}
     ${ex.note ? _renderEntNote(ex.note, esc) : ''}
     <div class="cai-ent-series">
       ${refHint ? `<div class="cai-ent-series-title cai-ent-series-title--hint">${refHint}</div>` : ''}
@@ -37648,7 +37722,7 @@ function _entPreviewHtml(displayIdx, day, state, mapping, ctx) {
       <div class="cai-entprev-row" onclick="entPrevToggleEx(${j})" role="button" tabindex="0"
            onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();entPrevToggleEx(${j});}"
            aria-expanded="${open ? 'true' : 'false'}">
-        <span class="cai-entprev-num">${j + 1}</span>
+        ${(() => { const yt = _ejYtIdDe(ex.name); return yt ? _ejPrevThumbHtml(yt, `showEjercicioModal('${_ejJsArg(ex.name)}')`, j + 1) : `<span class="cai-entprev-num">${j + 1}</span>`; })()}
         <span class="cai-entprev-name">${esc(ex.name)}</span>
         ${d ? `<span class="cai-entprev-detail">${esc(d)}</span>` : ''}
         <span class="cai-entprev-chev" aria-hidden="true">▾</span>
@@ -41602,7 +41676,7 @@ async function forceAppUpdate() {
    las reglas de color del tema base con violeta/lila/azul/turquesa
    pasados a --bd-* (los carga applyTenantBranding desde
    branding_config.colors) y los grises azulados pasados a neutros.
-   Regenerar: npm run theme:brand-dark   (1478 reglas)
+   Regenerar: npm run theme:brand-dark   (1484 reglas)
    ============================================================ */
 
 /* Valores por defecto de la capa (violeta) por si el tenant no trae colores. Van en
@@ -42632,6 +42706,30 @@ body.theme-brand-dark .cai-entprev-chev {
 }
 body.theme-brand-dark .cai-ent-warmup .cai-entprev-num {
   background: transparent;
+}
+body.theme-brand-dark .cai-ej-thumb {
+  background: #111;
+  border: 1px solid rgba(255,255,255,0.16);
+}
+body.theme-brand-dark .cai-ej-thumb-play {
+  background: rgba(0,0,0,0.55);
+  color: #fff;
+  box-shadow: 0 0 0 1.5px rgba(255,255,255,0.9);
+}
+body.theme-brand-dark .cai-ej-thumb-badge {
+  background: rgba(0,0,0,0.72);
+  color: #fff;
+}
+body.theme-brand-dark .cai-ent-ex-demo {
+  background: var(--surface2, rgba(255,255,255,0.04));
+  border: 1px solid rgba(255,255,255,0.10);
+  color: var(--text);
+}
+body.theme-brand-dark .cai-ent-ex-demo-txt {
+  color: var(--text);
+}
+body.theme-brand-dark .cai-ent-ex-demo-txt small {
+  color: var(--accent-bright);
 }
 body.theme-brand-dark .cai-entprev-body {
   border: 1px solid rgba(var(--bd-a-rgb), 0.18);
