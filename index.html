@@ -37,7 +37,7 @@
      differ, a "nueva versión disponible" banner appears. Bump on every deploy.
      AUTO: el hook .githooks/pre-commit bumpea esto solo en cada commit que toque
      index.html (si no lo hiciste a mano). Ver scripts/bump-version.mjs. -->
-<meta name="app-version" content="20261201-1307-miniaturas-demo-ejercicios">
+<meta name="app-version" content="20261201-1318-control-tu-coach">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,700;1,9..40,300&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
@@ -25149,8 +25149,8 @@ function showControlMensualScreen({ dia, faltan, cfg, bc }) {
     <div style="color:#fff;font-size:12px;letter-spacing:.14em;font-weight:700;opacity:.7">${isEs ? 'CONTROL DEL DÍA' : 'DAY'} ${dia}</div>
     <div style="color:#fff;font-size:22px;font-weight:800;line-height:1.25">${isEs ? 'Es momento de tu control' : 'Time for your check-in'}</div>
     <div style="color:#fff;opacity:.75;font-size:14.5px;line-height:1.6">${isEs
-      ? `Subí tus fotos de hoy y tu peso para que ${esc(coach)} vea tu progreso y ajuste tu plan. Después seguís usando la app normalmente.`
-      : `Upload today's photos and your weight so ${esc(coach)} can review your progress. Then you can keep using the app.`}</div>
+      ? 'Subí tus fotos de hoy y tu peso para que tu coach vea tu progreso y ajuste tu plan. Después seguís usando la app normalmente.'
+      : 'Upload today\'s photos and your weight so your coach can review your progress. Then you can keep using the app.'}</div>
     <div style="display:flex;gap:12px;width:100%">${tile('frente', isEs ? 'Frente' : 'Front')}${tile('espalda', isEs ? 'Espalda' : 'Back')}</div>
     ${st.hecho.peso ? `<div style="color:#fff;font-size:13px;opacity:.8">✓ ${isEs ? 'Peso cargado' : 'Weight saved'}</div>` : `
     <label style="text-transform:none;letter-spacing:normal;width:100%;display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;border:1px solid #2a2a2a;background:#111;color:#fff;font-size:14px">
@@ -25209,7 +25209,7 @@ function showControlMensualScreen({ dia, faltan, cfg, bc }) {
       try { trackEvent && trackEvent('control_mensual_ok', { dia }); } catch (e) {}
       ov.querySelector('div').innerHTML = `<div style="font-size:46px">💪</div>
         <div style="color:#fff;font-size:22px;font-weight:800">${isEs ? '¡Control enviado!' : 'Check-in sent!'}</div>
-        <div style="color:#fff;opacity:.75;font-size:14.5px;line-height:1.6">${isEs ? `${esc(coach)} ya tiene tus fotos y tu peso. ¡A seguir!` : 'Your coach has your photos and weight. Keep going!'}</div>`;
+        <div style="color:#fff;opacity:.75;font-size:14.5px;line-height:1.6">${isEs ? 'Tu coach ya tiene tus fotos y tu peso. ¡A seguir!' : 'Your coach has your photos and weight. Keep going!'}</div>`;
       setTimeout(() => { try { ov.remove(); } catch (e) {} }, 1800);
     } catch (e) {
       console.error('[control] envío:', e);
