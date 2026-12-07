@@ -1030,6 +1030,10 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
         Facturación
       </div>
+      <div class="nav-item" data-route="coachfact">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+        Cobro a coaches
+      </div>
       <div class="nav-item" data-route="costos">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg>
         API / Costos
@@ -1374,6 +1378,7 @@
       users:        { label: 'Usuarios',      render: () => placeholder('Usuarios', 'Vista global de todos los usuarios (across tenants). Llega luego — entrá por Tenants → click un tenant para ver sus usuarios.') },
       team:         { label: 'Team',          render: renderTeam },
       financiero:   { label: 'Facturación',   render: renderFinanciero },
+      coachfact:    { label: 'Cobro a coaches', render: renderCoachBilling },
       costos:       { label: 'API / Costos',  render: renderCostos },
       subs:         { label: 'Suscripciones', render: renderSubs },
       dieta_alerts: { label: 'Alertas', render: renderAlertas },
@@ -3518,6 +3523,112 @@
       .fin-registros>summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--text-muted);padding:8px 0;user-select:none}
       @media(max-width:700px){.fin-chips{grid-template-columns:repeat(3,1fr)}.fin-detail-top{grid-template-columns:1fr}}
     </style>`;
+
+    // ---------- Views: COBRO A COACHES (B2B por alumno) ----------
+    // Lo que le cobramos a cada coach con trato "X USD por alumno por mes"
+    // (tenants.branding_config.facturacion_coach). Datos: /api/tower/coach_billing.
+    // Separado de Facturación a propósito: esas ventas NO van a tower_revenue.
+    let _cbTenant = null, _cbMes = null, _cbData = null;
+    async function renderCoachBilling(el) {
+      el.innerHTML = FIN_STYLE + `
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Cobro a coaches</h1>
+            <p class="page-sub">Alumnos que cuentan por mes y cuánto le corresponde pagarnos a cada coach con trato por alumno.</p>
+          </div>
+          <div id="cbTenantSel"></div>
+        </div>
+        <div id="cbBody"><div class="placeholder"><span class="spinner"></span> &nbsp; Cargando…</div></div>`;
+      const { ok, data } = await api('/api/tower/coach_billing');
+      const body = document.getElementById('cbBody');
+      if (!ok || !data?.ok) { body.innerHTML = `<div class="placeholder"><strong>Error</strong>${escapeHtml(data?.detail || data?.error || 'No se pudo cargar')}</div>`; return; }
+      const tenants = data.tenants || [];
+      if (!tenants.length) { body.innerHTML = `<div class="placeholder"><strong>Ningún coach con trato por alumno</strong>Se activa con branding_config.facturacion_coach = {usd_por_alumno, desde} en el tenant.</div>`; return; }
+      if (!_cbTenant || !tenants.some(t => t.slug === _cbTenant)) _cbTenant = tenants[0].slug;
+      const sel = document.getElementById('cbTenantSel');
+      if (tenants.length > 1) {
+        sel.innerHTML = `<select id="cbTenant" style="padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:inherit;">${tenants.map(t => `<option value="${escapeHtml(t.slug)}"${t.slug === _cbTenant ? ' selected' : ''}>${escapeHtml(t.name)}</option>`).join('')}</select>`;
+        document.getElementById('cbTenant').addEventListener('change', (e) => { _cbTenant = e.target.value; _cbMes = null; cbLoadTenant(); });
+      }
+      await cbLoadTenant();
+    }
+
+    async function cbLoadTenant() {
+      const body = document.getElementById('cbBody'); if (!body) return;
+      body.innerHTML = `<div class="placeholder"><span class="spinner"></span> &nbsp; Cargando ${escapeHtml(_cbTenant)}…</div>`;
+      const { ok, data } = await api(`/api/tower/coach_billing?tenant=${encodeURIComponent(_cbTenant)}`);
+      if (!ok || !data?.ok) { body.innerHTML = `<div class="placeholder"><strong>Error</strong>${escapeHtml(data?.detail || data?.error || 'No se pudo cargar')}</div>`; return; }
+      _cbData = data;
+      const cur = data.months.find(m => m.en_curso) || data.months[data.months.length - 1];
+      if (!_cbMes || !data.months.some(m => m.key === _cbMes)) _cbMes = cur ? cur.key : null;
+      body.innerHTML = `<div id="cbNav" class="fin-monthnav"></div><div id="cbDetail"></div>`;
+      cbRender();
+    }
+
+    function cbRender() {
+      const d = _cbData; if (!d) return;
+      const nav = document.getElementById('cbNav'), det = document.getElementById('cbDetail');
+      if (!nav || !det) return;
+      nav.innerHTML = `<div class="fin-chips">${d.months.map(m => `
+        <button class="fin-chip${m.key === _cbMes ? ' on' : ''}${m.en_curso ? ' cur' : ''}${m.count ? '' : ' empty'}" data-cbmes="${m.key}">
+          <span class="fin-chip-mes">${escapeHtml(m.label)}</span>
+          <span class="fin-chip-amt">${fmtUsd(m.total_usd)}</span>
+        </button>`).join('')}</div>`;
+      nav.querySelectorAll('[data-cbmes]').forEach(b => b.addEventListener('click', () => { _cbMes = b.dataset.cbmes; cbRender(); }));
+
+      const m = d.months.find(x => x.key === _cbMes); if (!m) { det.innerHTML = ''; return; }
+      const byEmail = Object.fromEntries(d.alumnos.map(a => [a.email, a]));
+      const activos = m.alumnos.map(e => byEmail[e]).filter(Boolean).sort((a, b) => String(a.alta).localeCompare(String(b.alta)));
+      const sinVenc = activos.filter(a => a.sin_vencimiento);
+      const fila = (a) => {
+        const nuevo = m.altas.includes(a.email), baja = m.bajas.includes(a.email), canc = m.cancelaciones.includes(a.email);
+        const tags = [
+          nuevo ? '<span class="badge" style="background:rgba(34,197,94,.12);color:#16a34a;">alta</span>' : '',
+          baja ? '<span class="badge badge-danger">venció</span>' : '',
+          canc ? '<span class="badge" style="background:rgba(245,158,11,.14);color:#b45309;">canceló</span>' : '',
+          a.sin_vencimiento ? '<span class="badge" style="background:rgba(245,158,11,.14);color:#b45309;" title="Sin acceso_hasta: cuenta todos los meses">sin vencimiento</span>' : '',
+          a.entro_app ? '' : '<span class="badge" title="Tiene acceso pero todavía no creó su cuenta">no entró aún</span>',
+        ].join(' ');
+        return `<tr>
+          <td><div style="font-weight:500;">${escapeHtml(a.nombre || a.email)}</div>${a.nombre ? `<div class="cell-mono cell-dim" style="font-size:11px;">${escapeHtml(a.email)}</div>` : ''}</td>
+          <td>${escapeHtml(a.plan)}<div class="cell-dim" style="font-size:11px;">${escapeHtml(a.origen)}</div></td>
+          <td class="cell-dim">${fmtDate(a.alta)}</td>
+          <td class="cell-dim">${a.acceso_hasta ? fmtDate(a.acceso_hasta) : '—'}</td>
+          <td>${tags}</td>
+        </tr>`;
+      };
+      const bajasTxt = m.bajas.length ? m.bajas.map(e => escapeHtml((byEmail[e] && byEmail[e].nombre) || e)).join(', ') : 'ninguna';
+      det.innerHTML = `
+        <div class="fin-detail">
+          <div class="fin-detail-head"><h2>${escapeHtml(d.tenant.name)} · ${escapeHtml(m.label)}</h2>${m.en_curso ? '<span class="fin-badge-cur">en curso · al día de hoy</span>' : ''}</div>
+          <div class="fin-detail-top">
+            <div class="fin-big"><div class="fin-big-n">${fmtUsd(m.total_usd)}</div><div class="fin-big-l">a cobrarle (${fmtInt(m.count)} × ${fmtUsd(d.usd_por_alumno)})</div></div>
+            <div class="fin-big alt"><div class="fin-big-n">${fmtInt(m.count)}</div><div class="fin-big-l">alumnos que cuentan</div></div>
+            <div class="fin-big alt"><div class="fin-big-n">${fmtInt(m.altas.length)}</div><div class="fin-big-l">altas del mes</div></div>
+          </div>
+          <div class="fin-segs">
+            <span class="fin-seg">↓ bajas (venció el acceso): <b>${bajasTxt}</b></span>
+            ${m.cancelaciones.length ? `<span class="fin-seg">canceló la sub (mantiene acceso): <b>${fmtInt(m.cancelaciones.length)}</b></span>` : ''}
+            <span class="fin-seg">pagos por Stripe vistos en el mes: <b>${fmtUsd(m.pagos_stripe_usd)}</b></span>
+          </div>
+          ${sinVenc.length ? `<div style="margin-top:10px;font-size:12.5px;color:#b45309;">⚠️ ${fmtInt(sinVenc.length)} alumno(s) sin fecha de vencimiento: cuentan todos los meses. Si es una cuenta interna, marcala como no facturable.</div>` : ''}
+          <table class="data-table fin-concepts">
+            <thead><tr><th>Alumno</th><th>Plan</th><th>Alta</th><th>Acceso hasta</th><th></th></tr></thead>
+            <tbody>${activos.length ? activos.map(fila).join('') : '<tr><td colspan="5" class="cell-dim">Ningún alumno con acceso en este mes.</td></tr>'}</tbody>
+          </table>
+          <div class="fin-mrr" style="line-height:1.5;">
+            Cuenta como alumno quien tuvo acceso a la app aunque sea 1 día del mes (pago por Stripe o acceso manual del coach).
+            No cuentan: coach/admin, cuentas marcadas <code>no_facturable</code> y pagos de $0.
+          </div>
+        </div>
+        <details class="fin-registros" ${d.excluidos.length ? '' : 'style="display:none"'}>
+          <summary>Cuentas que NO se facturan (${fmtInt(d.excluidos.length)})</summary>
+          <table class="data-table" style="margin-top:10px;">
+            <thead><tr><th>Cuenta</th><th>Por qué no cuenta</th></tr></thead>
+            <tbody>${d.excluidos.map(x => `<tr><td><div>${escapeHtml(x.nombre || x.email)}</div><div class="cell-mono cell-dim" style="font-size:11px;">${escapeHtml(x.email)}</div></td><td class="cell-dim">${escapeHtml(x.motivo)}</td></tr>`).join('')}</tbody>
+          </table>
+        </details>`;
+    }
 
     async function renderFinanciero(el) {
       el.innerHTML = FIN_STYLE + `
