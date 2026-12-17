@@ -44,6 +44,11 @@ const MARCAS_SIN_SUBDOMINIO = {
     titulo: 'Team Areté',
     icono: '/tenants/arete/icon-arete-180.png',
   },
+  fb: {
+    manifest: '/manifest-fb.json',
+    titulo: 'FB Entrenamientos',
+    icono: '/tenants/fb/icon-fb-180.png',
+  },
 };
 
 function slugDeMarca(request) {

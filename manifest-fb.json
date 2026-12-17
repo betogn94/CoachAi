@@ -1,0 +1,18 @@
+{
+  "name": "FB Entrenamientos",
+  "short_name": "FB Entrenamientos",
+  "description": "Tu entrenamiento y nutrición con Franco Badessi.",
+  "id": "/?tenant=fb",
+  "start_url": "/?tenant=fb",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#080808",
+  "theme_color": "#080808",
+  "orientation": "portrait-primary",
+  "lang": "es",
+  "categories": ["health", "fitness", "lifestyle"],
+  "icons": [
+    { "src": "/tenants/fb/icon-fb-180.png", "sizes": "180x180", "type": "image/png", "purpose": "any" },
+    { "src": "/tenants/fb/icon-fb-512-black.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

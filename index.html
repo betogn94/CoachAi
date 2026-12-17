@@ -37,7 +37,7 @@
      differ, a "nueva versión disponible" banner appears. Bump on every deploy.
      AUTO: el hook .githooks/pre-commit bumpea esto solo en cada commit que toque
      index.html (si no lo hiciste a mano). Ver scripts/bump-version.mjs. -->
-<meta name="app-version" content="20261201-1915-arete-manifest-server">
+<meta name="app-version" content="20261217-1348-fb-entrenamientos-tenant">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,700;1,9..40,300&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
@@ -15871,6 +15871,38 @@ body .cai-ent-ex, body.theme-king .cai-ent-ex {
           '--bd-a2': '#B80000', '--bd-a2-rgb': '184, 0, 0',
           '--bd-t':  '#FF6A00', '--bd-t-rgb':  '255, 106, 0',
           '--bd-logo': "url('/tenants/arete/logo-arete.png')"
+        }
+      },
+      // FB Entrenamientos (Franco Badessi, 2026-12-17): tema OSCURO negro + plateado.
+      // El plateado puro (#BFC2C7) con letra blanca da 1.8:1 (ilegible) → los botones
+      // usan un "acero" (#6B7079, 5:1 con blanco) y el plateado queda para detalles
+      // y textos de acento sobre el fondo negro (11:1). Misma receta que Areté.
+      'fb': {
+        bodyClass: 'theme-brand-dark',
+        logo:     '/tenants/fb/logo-fb.png',
+        logoIcon: '/tenants/fb/icon-fb.png',
+        manifestUrl:    '/manifest-fb.json',
+        pinUrl: true,
+        appleTouchIcon: '/tenants/fb/icon-fb-180.png',
+        themeColor: '#080808',
+        vars: {
+          '--bg':            '#080808',
+          '--surface':       '#151515',
+          '--surface2':      '#242424',
+          '--border':        '#2E2F31',
+          '--accent':        '#6B7079',
+          '--accent-bright': '#BFC2C7',
+          '--accent2':       '#BFC2C7',
+          '--accent3':       '#D9DBDF',
+          '--text':          '#F4F4F4',
+          '--muted':         '#A9ACB2',
+          '--muted2':        '#5F6268',
+          '--success':       '#D9DBDF',
+          '--bd-a':  '#6B7079', '--bd-a-rgb':  '107, 112, 121',
+          '--bd-ab': '#BFC2C7', '--bd-ab-rgb': '191, 194, 199',
+          '--bd-a2': '#3A3D42', '--bd-a2-rgb': '58, 61, 66',
+          '--bd-t':  '#D9DBDF', '--bd-t-rgb':  '217, 219, 223',
+          '--bd-logo': "url('/tenants/fb/logo-fb.png')"
         }
       }
     };
